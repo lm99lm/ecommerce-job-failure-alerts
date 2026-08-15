@@ -5,20 +5,20 @@ export INFRAI_API_KEY="your-key"
 go run ./cmd/order-sync ./bin/sync-orders
 ```
 
-Drop the executable in front of an existing order or catalog pipeline. When the child process exits non-zero, it sends the exception to Infrai with `POST /v1/errors/capture`, then keeps the non-zero exit for cron. Infrai is plain REST with one API key, so this wrapper needs no service SDK.
+Run this in front of an existing order or catalog pipeline. On a non-zero child exit, it posts the exception to Infrai with `POST /v1/errors/capture` and still returns non-zero so cron sees the failure. Infrai is plain REST with one API key, so the wrapper needs no service SDK.
 
 ## The cron entry
 
-Build once, then keep the scheduler line short:
+Build the wrapper once, then keep the scheduler line small:
 
 ```bash
 go build -o ./bin/order-sync-alert ./cmd/order-sync
 INFRAI_API_KEY="your-key" ./bin/order-sync-alert ./bin/sync-orders
 ```
 
-The command streams the pipeline's stdout and stderr unchanged. A successful sync exits `0` and makes no capture request. A failed sync is reported and still exits non-zero, leaving the scheduler's own accounting intact.
+The command forwards the pipeline's stdout and stderr untouched. A clean sync exits `0` and sends nothing. A failed sync is reported yet still exits non-zero, leaving cron's own accounting intact.
 
-The real gotcha is exit status. If a monitoring wrapper captures an exception and returns success, downstream freshness checks see a completed load. `scheduledjob.Runner` reports the exception and returns the original job error instead of swallowing it.
+The real gotcha is exit status. If a wrapper catches an exception and returns success, freshness checks read a completed load. `scheduledjob.Runner` reports the exception and returns the original job error instead of swallowing it.
 
 ## Request behavior
 
